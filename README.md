@@ -20,12 +20,73 @@ O NavEr permite gerenciar produtos, clientes e pedidos em uma aplicação web. A
 - API REST com validação, tratamento de erros e persistência relacional.
 - Testes automatizados de backend, interface e jornada no navegador.
 
+## Checklist do projeto
+
+- [x] Modelos de domínio para produtos, clientes, pedidos e itens.
+- [x] Cadastro, consulta, edição e exclusão de produtos e clientes pela API.
+- [x] Criação e acompanhamento de pedidos, incluindo transições de status.
+- [x] Validação de dados, regras de estoque e tratamento de erros da API.
+- [x] Pagamentos demonstrativos por Pix, cartão e boleto.
+- [x] Interface web com catálogo, carrinho, checkout e telas de gestão.
+- [x] Persistência H2, com opção de banco em arquivo para desenvolvimento.
+- [x] Console H2 habilitado apenas no perfil local.
+- [x] Testes automatizados de backend, componentes e jornada end-to-end.
+- [x] Workflow de CI no GitHub Actions e execução integrada via Docker.
+
 ## Tecnologias
 
 - **Back-end:** Java 17, Spring Boot, Spring Data JPA, Maven e H2.
 - **Front-end:** React, Vite, JavaScript e Tailwind CSS.
 - **Testes:** JUnit, Mockito, JaCoCo, Vitest e Playwright.
 - **Automação:** GitHub Actions.
+
+## Estrutura do repositório
+
+```text
+ecommerce-pedidos-naver/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                         # Verificações automatizadas
+├── back/
+│   ├── README.md
+│   └── ecommerce-pedidos-naver/
+│       ├── pom.xml                        # Dependências e build Maven
+│       └── src/
+│           ├── main/
+│           │   ├── java/com/ecommerce/pedidos/naver/
+│           │   │   ├── excecao/           # Exceções de negócio
+│           │   │   ├── modelo/            # Entidades e formas de pagamento
+│           │   │   ├── persistencia/      # Acesso JDBC legado
+│           │   │   ├── servico/           # Regras de negócio
+│           │   │   ├── util/              # Utilitários
+│           │   │   ├── web/               # API, contratos e repositórios
+│           │   │   └── NaverApplication.java
+│           │   └── resources/
+│           │       ├── application.properties
+│           │       ├── application-local.properties
+│           │       └── schema.sql
+│           └── test/java/com/ecommerce/pedidos/naver/
+│               ├── fluxo/                 # Testes de fluxo
+│               ├── modelo/                # Testes de domínio
+│               ├── persistencia/          # Testes de persistência
+│               ├── util/                  # Testes de utilitários
+│               └── web/                   # Testes da API
+├── docs/                                  # Manuais, relatórios e capturas
+├── front/
+│   ├── e2e/                               # Testes end-to-end
+│   ├── public/                            # Arquivos públicos
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── contexts/
+│   │   ├── hooks/
+│   │   ├── pages/
+│   │   └── services/                      # Comunicação com a API
+│   ├── package.json                       # Scripts e dependências npm
+│   └── README.md
+├── Dockerfile
+└── README.md
+```
 
 ## Como clonar e executar
 
