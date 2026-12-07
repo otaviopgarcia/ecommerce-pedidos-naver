@@ -1,58 +1,180 @@
-// src/pages/Pedidos.jsx
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../services/api';
+import { useConsulta } from '../hooks/useConsulta';
+import { Campo, Retorno, Titulo, moeda } from '../components/Interface';
+import { formas } from './Checkout';
+
+const status = {
+  PENDENTE: 'Pendente',
+  PAGO: 'Pago',
+  ENVIADO: 'Enviado',
+  ENTREGUE: 'Entregue',
+  CANCELADO: 'Cancelado',
+};
+const proximo = { PENDENTE: 'CANCELADO', PAGO: 'ENVIADO', ENVIADO: 'ENTREGUE' };
+const data = (valor) => new Date(valor).toLocaleString('pt-BR');
 
 export function Pedidos() {
-  const [pedidos, setPedidos] = useState([]);
+  const consulta = useConsulta(api.getPedidos);
+  const [filtro, setFiltro] = useState('');
+  const pedidos = consulta.dados?.filter((p) => !filtro || filtro === p.status);
+  return (
+    <section className="space-y-5">
+      <Titulo>Acompanhamento de pedidos</Titulo>
+      <Campo rotulo="Filtrar por status">
+        <select
+          className="max-w-xs"
+          value={filtro}
+          onChange={(e) => setFiltro(e.target.value)}
+        >
+          <option value="">Todos</option>
+          {Object.entries(status).map(([valor, rotulo]) => (
+            <option key={valor} value={valor}>
+              {rotulo}
+            </option>
+          ))}
+        </select>
+      </Campo>
+      <Retorno {...consulta} />
+      {pedidos?.length === 0 && <p>Nenhum pedido encontrado.</p>}
+      <ul className="grid gap-3">
+        {pedidos?.map((p) => (
+          <li
+            key={p.id}
+            className="painel flex flex-wrap items-center justify-between gap-3"
+          >
+            <div>
+              <Link to={'/pedidos/' + p.id} className="font-bold">
+                Pedido #{p.id}
+              </Link>
+              <p>
+                {p.cliente} · {data(p.data)}
+              </p>
+            </div>
+            <p>
+              {status[p.status]} · {moeda.format(p.total)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
-  useEffect(() => {
-    async function carregar() {
-      const dados = await api.getPedidos();
-      setPedidos(dados);
+export function PedidoDetalhe() {
+  const { id } = useParams();
+  const { state } = useLocation();
+  const consulta = useConsulta(api.getPedido, id);
+  const [atualizado, setAtualizado] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState('');
+  const pedido = atualizado?.id === Number(id) ? atualizado : consulta.dados;
+
+  async function atualizar(operacao) {
+    setOcupado(true);
+    setErro('');
+    try {
+      setAtualizado(await operacao());
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setOcupado(false);
     }
-    carregar();
-  }, []);
+  }
 
   return (
-    <div className="p-4 space-y-6 bg-white min-h-screen">
-      <h1 className="text-3xl font-bold text-orange-950 border-l-4 border-orange-500 pl-3">
-        Acompanhamento de Pedidos
-      </h1>
-
-      {pedidos.length === 0 ? (
-        <p className="text-orange-800">Nenhum pedido realizado ainda.</p>
-      ) : (
-        <div className="space-y-4">
-          {pedidos.map(p => (
-            <div key={p.id} className="bg-white p-6 rounded-xl shadow-sm border border-orange-200 space-y-4">
-              <div className="flex flex-wrap justify-between items-center border-b border-orange-200 pb-3 gap-2">
-                <div>
-                  <span className="font-bold text-lg text-orange-950">{p.id}</span>
-                  <span className="text-sm text-orange-800 ml-4">Data: {p.data}</span>
-                </div>
-                <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-orange-100 text-orange-950">
-                  Status: {p.status}
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center text-sm text-orange-900">
-                <p><strong>Cliente:</strong> {p.cliente}</p>
-                <p><strong>Pagamento:</strong> {p.formaPagamento}</p>
-                <p className="text-lg font-bold text-orange-950">Total: <span className="text-orange-600">R$ {p.total.toFixed(2)}</span></p>
-              </div>
-
-              <div className="bg-orange-50 p-3 rounded-lg text-xs space-y-1 border border-orange-100">
-                <p className="font-bold text-orange-950">Itens:</p>
-                {p.itens.map((item, idx) => (
-                  <p key={idx} className="text-orange-900">
-                    {item.quantidade}x {item.nome} - R$ {(item.preco * item.quantidade).toFixed(2)}
-                  </p>
-                ))}
-              </div>
+    <section className="space-y-5">
+      <Link to="/pedidos">Voltar aos pedidos</Link>
+      <Retorno {...consulta} />
+      {pedido && (
+        <>
+          <Titulo>Pedido #{pedido.id}</Titulo>
+          <Retorno
+            erro={erro}
+            sucesso={
+              pedido.status === 'PAGO' && state?.pagamento === 'APROVADO'
+                ? 'Pagamento aprovado.'
+                : pedido.status === 'PENDENTE' &&
+                    state?.pagamento === 'PENDENTE'
+                  ? 'Pagamento pendente.'
+                  : ''
+            }
+          />
+          <div className="painel grid gap-3">
+            <p>
+              <strong>Status:</strong> {status[pedido.status]}
+            </p>
+            <p>
+              <strong>Cliente:</strong> {pedido.cliente}
+            </p>
+            <p>
+              <strong>Endereço:</strong> {pedido.endereco}
+            </p>
+            <p>
+              <strong>Pagamento:</strong>{' '}
+              {formas[pedido.formaPagamento] ?? 'Não informado'}
+            </p>
+            <p>
+              <strong>Total:</strong> {moeda.format(pedido.total)}
+            </p>
+            <h2 className="text-xl font-bold">Itens</h2>
+            <ul className="list-disc pl-5">
+              {pedido.itens.map((i) => (
+                <li key={i.id}>
+                  {i.quantidade} × {i.nome} ·{' '}
+                  {moeda.format(i.preco * i.quantidade)}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="painel grid gap-3">
+            <h2 className="text-xl font-bold">Linha do tempo</h2>
+            <ol className="list-decimal pl-5">
+              {pedido.historico.map((evento, i) => (
+                <li key={i}>
+                  {status[evento.status]} · {data(evento.data)}
+                </li>
+              ))}
+            </ol>
+            <div className="flex flex-wrap gap-3">
+              {pedido.status === 'PENDENTE' && pedido.formaPagamento && (
+                <button
+                  className="acao"
+                  disabled={ocupado}
+                  onClick={() =>
+                    atualizar(() =>
+                      api.pagar({
+                        pedidoId: pedido.id,
+                        metodo: pedido.formaPagamento,
+                        resultado: 'APROVADO',
+                      }),
+                    )
+                  }
+                >
+                  Confirmar pagamento simulado
+                </button>
+              )}
+              {proximo[pedido.status] && (
+                <button
+                  className="secundario"
+                  disabled={ocupado}
+                  onClick={() =>
+                    atualizar(() =>
+                      api.alterarStatus(pedido.id, proximo[pedido.status]),
+                    )
+                  }
+                >
+                  {pedido.status === 'PENDENTE'
+                    ? 'Cancelar pedido'
+                    : 'Marcar como ' +
+                      status[proximo[pedido.status]].toLowerCase()}
+                </button>
+              )}
             </div>
-          ))}
-        </div>
+          </div>
+        </>
       )}
-    </div>
+    </section>
   );
 }

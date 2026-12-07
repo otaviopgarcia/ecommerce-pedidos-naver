@@ -1,0 +1,82 @@
+name: Verificação do NavEr
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: back/ecommerce-pedidos-naver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: mvn -B -ntp verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-e-cobertura
+          path: |
+            back/ecommerce-pedidos-naver/target/*.jar
+            back/ecommerce-pedidos-naver/target/site/jacoco/
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  navegador:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-e-cobertura
+          path: back/ecommerce-pedidos-naver/target
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: front
+      - name: Testar frontend com API e banco integrados
+        shell: bash
+        run: |
+          java -jar back/ecommerce-pedidos-naver/target/ecommerce-pedidos-naver-1.0-SNAPSHOT.jar > api.log 2>&1 &
+          api=$!
+          npm --prefix front run dev > vite.log 2>&1 &
+          vite=$!
+          trap 'kill "$api" "$vite" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 30 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:15173/api/produtos
+          npm --prefix front run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencias-navegador
+          path: |
+            api.log
+            vite.log
+            front/test-results/

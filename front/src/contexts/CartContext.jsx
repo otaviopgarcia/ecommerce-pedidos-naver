@@ -1,69 +1,51 @@
-// src/contexts/CartContext.jsx
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 const CartContext = createContext();
+const chave = 'carrinho_ecommerce';
+
+function restaurar() {
+  try {
+    const dados = JSON.parse(localStorage.getItem(chave) || '[]');
+    return Array.isArray(dados) ? dados.filter(item => item && Number.isSafeInteger(item.id)
+      && Number.isFinite(item.preco) && Number.isInteger(item.quantidade) && item.quantidade > 0) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function CartProvider({ children }) {
-  // Inicializa o carrinho tentando recuperar dados salvos no localStorage
-  const [carrinho, setCarrinho] = useState(() => {
-    const salvos = localStorage.getItem('carrinho_ecommerce');
-    return salvos ? JSON.parse(salvos) : [];
-  });
+  const [carrinho, setCarrinho] = useState(restaurar);
 
-  // Salva no localStorage a cada alteração do carrinho
   useEffect(() => {
-    localStorage.setItem('carrinho_ecommerce', JSON.stringify(carrinho));
+    localStorage.setItem(chave, JSON.stringify(carrinho));
   }, [carrinho]);
 
-  const adicionarAoCarrinho = (produto) => {
-    setCarrinho((prev) => {
-      const existe = prev.find((item) => item.id === produto.id);
-      if (existe) {
-        return prev.map((item) =>
-          item.id === produto.id
-            ? { ...item, quantidade: item.quantidade + 1 }
-            : item
-        );
-      }
-      return [...prev, { ...produto, quantidade: 1 }];
+  function adicionarAoCarrinho(produto) {
+    setCarrinho(anterior => {
+      const item = anterior.find(i => i.id === produto.id);
+      const quantidade = (item?.quantidade ?? 0) + 1;
+      if (quantidade > produto.estoque) return anterior;
+      return item ? anterior.map(i => i.id === produto.id ? { ...produto, quantidade } : i)
+        : [...anterior, { ...produto, quantidade }];
     });
-  };
+  }
 
-  const removerDoCarrinho = (id) => {
-    setCarrinho((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const atualizarQuantidade = (id, quantidade) => {
+  const removerDoCarrinho = id => setCarrinho(anterior => anterior.filter(item => item.id !== id));
+  function atualizarQuantidade(id, quantidade) {
     if (quantidade <= 0) {
       removerDoCarrinho(id);
       return;
     }
-    setCarrinho((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, quantidade } : item))
-    );
-  };
+    setCarrinho(anterior => anterior.map(item => item.id === id && quantidade <= item.estoque
+      ? { ...item, quantidade } : item));
+  }
 
   const limparCarrinho = () => setCarrinho([]);
+  const valorTotal = carrinho.reduce((total, item) => total + Math.round(item.preco * 100) * item.quantidade, 0) / 100;
 
-  const valorTotal = carrinho.reduce(
-    (acc, item) => acc + item.preco * item.quantidade,
-    0
-  );
-
-  return (
-    <CartContext.Provider
-      value={{
-        carrinho,
-        adicionarAoCarrinho,
-        removerDoCarrinho,
-        atualizarQuantidade,
-        limparCarrinho,
-        valorTotal,
-      }}
-    >
-      {children}
-    </CartContext.Provider>
-  );
+  return <CartContext.Provider value={{
+    carrinho, adicionarAoCarrinho, removerDoCarrinho, atualizarQuantidade, limparCarrinho, valorTotal,
+  }}>{children}</CartContext.Provider>;
 }
 
 export const useCart = () => useContext(CartContext);
