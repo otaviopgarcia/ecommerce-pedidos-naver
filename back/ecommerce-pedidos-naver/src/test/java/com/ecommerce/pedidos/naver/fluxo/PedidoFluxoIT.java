@@ -1,5 +1,6 @@
 package com.ecommerce.pedidos.naver.fluxo;
 
+import com.ecommerce.pedidos.naver.excecao.PedidoInvalidoException;
 import com.ecommerce.pedidos.naver.modelo.Cliente;
 import com.ecommerce.pedidos.naver.modelo.Pedido;
 import com.ecommerce.pedidos.naver.modelo.Produto;
@@ -49,7 +50,7 @@ class PedidoFluxoIT {
     void deveRecusarPagamentoDePedidoSemItens() {
         Pedido pedido = new Pedido("PED-002", cliente);
 
-        assertThrows(IllegalStateException.class, () ->
+        assertThrows(PedidoInvalidoException.class, () ->
             pedido.pagar(new Pix(new BigDecimal("100.00"), "ana@pix.com"))
         );
 

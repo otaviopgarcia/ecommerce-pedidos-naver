@@ -1,55 +1,72 @@
 package com.ecommerce.pedidos.naver.persistencia;
 
-import com.ecommerce.pedidos.naver.modelo.ItemPedido;
 import com.ecommerce.pedidos.naver.modelo.Pedido;
-
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.ecommerce.pedidos.naver.modelo.Produto;
 
 public class PedidoTransacaoDao {
-
-    private final ProdutoDao produtoDao = new ProdutoDao();
-
     public void registrarPedidoComBaixaEstoque(Long clienteId, Pedido pedido) throws Exception {
-        Connection conn = ConexaoFactory.obterConexao();
-        boolean autoCommitOriginal = conn.getAutoCommit();
-
-        try {
+        if (pedido.getItens().isEmpty()) throw new IllegalArgumentException("O pedido precisa de itens.");
+        Map<Produto, Integer> saldos = new LinkedHashMap<>();
+        try (Connection conn = ConexaoFactory.obterConexao()) {
             conn.setAutoCommit(false);
-
-            for (ItemPedido item : pedido.getItens()) {
-                int estoqueAtual = item.getProduto().getQuantidadeEstoque();
-                if (estoqueAtual < item.getQuantidade()) {
-                    throw new IllegalStateException("Estoque insuficiente para " + item.getProduto().getCodigo());
+            try {
+                long pedidoId = inserirPedido(conn, clienteId, pedido);
+                try (var produto = conn.prepareStatement(
+                        "SELECT id, quantidade_estoque FROM produto WHERE codigo = ? FOR UPDATE");
+                     var baixar = conn.prepareStatement("UPDATE produto SET quantidade_estoque = ? WHERE id = ?");
+                     var inserir = conn.prepareStatement(
+                             "INSERT INTO item_pedido (pedido_id, produto_id, quantidade, preco_unitario) VALUES (?, ?, ?, ?)")) {
+                    var itens = pedido.getItens().stream()
+                            .sorted(java.util.Comparator.comparing(item -> item.getProduto().getCodigo())).toList();
+                    for (var item : itens) {
+                        produto.setString(1, item.getProduto().getCodigo());
+                        try (var linha = produto.executeQuery()) {
+                            if (!linha.next()) throw new IllegalStateException("Produto não encontrado no estoque.");
+                            int saldo = linha.getInt("quantidade_estoque") - item.getQuantidade();
+                            if (saldo < 0) throw new IllegalStateException("Estoque insuficiente para " + item.getProduto().getCodigo());
+                            long produtoId = linha.getLong("id");
+                            baixar.setInt(1, saldo);
+                            baixar.setLong(2, produtoId);
+                            baixar.executeUpdate();
+                            inserir.setLong(1, pedidoId);
+                            inserir.setLong(2, produtoId);
+                            inserir.setInt(3, item.getQuantidade());
+                            inserir.setBigDecimal(4, item.getPrecoPraticado());
+                            inserir.executeUpdate();
+                            saldos.put(item.getProduto(), saldo);
+                        }
+                    }
                 }
-                int novoEstoque = estoqueAtual - item.getQuantidade();
-                produtoDao.atualizarEstoque(conn, item.getProduto().getCodigo(), novoEstoque);
-                item.getProduto().setQuantidadeEstoque(novoEstoque);
+                conn.commit();
+            } catch (Exception erro) {
+                try {
+                    conn.rollback();
+                } catch (SQLException falhaNoRollback) {
+                    erro.addSuppressed(falhaNoRollback);
+                }
+                throw erro;
             }
+        }
+        saldos.forEach(Produto::setQuantidadeEstoque);
+    }
 
-            String sqlPedido = "INSERT INTO pedido (numero, cliente_id, situacao, valor_total) VALUES (?, ?, ?, ?)";
-            try (PreparedStatement ps = conn.prepareStatement(sqlPedido)) {
-                ps.setString(1, pedido.getNumero());
-                ps.setLong(2, clienteId);
-                ps.setString(3, pedido.getSituacao().name());
-                ps.setBigDecimal(4, pedido.calcularValorTotal());
-                ps.executeUpdate();
-            }
-
-            conn.commit();
-        } catch (Exception e) {
-            try {
-                conn.rollback();
-            } catch (SQLException rollbackEx) {
-                e.addSuppressed(rollbackEx);
-            }
-            throw e;
-        } finally {
-            try {
-                conn.setAutoCommit(autoCommitOriginal);
-                conn.close();
-            } catch (SQLException ignored) {
+    private long inserirPedido(Connection conn, long clienteId, Pedido pedido) throws SQLException {
+        try (var ps = conn.prepareStatement(
+                "INSERT INTO pedido (numero, cliente_id, situacao, valor_total) VALUES (?, ?, ?, ?)",
+                Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, pedido.getNumero());
+            ps.setLong(2, clienteId);
+            ps.setString(3, pedido.getSituacao().name());
+            ps.setBigDecimal(4, pedido.calcularValorTotal());
+            ps.executeUpdate();
+            try (var id = ps.getGeneratedKeys()) {
+                if (!id.next()) throw new SQLException("Identificador do pedido não gerado.");
+                return id.getLong(1);
             }
         }
     }

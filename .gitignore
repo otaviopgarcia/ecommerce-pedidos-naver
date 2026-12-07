@@ -1,0 +1,7 @@
+**/target/
+**/.data/
+front/test-results/
+front/playwright-report/
+front/coverage/
+.env
+.env.*

@@ -1,25 +1,35 @@
-// src/components/Navbar.jsx
-import { Link } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { useCart } from '../contexts/CartContext';
 
 export function Navbar() {
   const { carrinho } = useCart();
-  const totalItens = carrinho.reduce((acc, item) => acc + item.quantidade, 0);
-
+  const total = carrinho.reduce((soma, item) => soma + item.quantidade, 0);
+  const links = [
+    ['/', 'Catálogo'],
+    ['/admin/produtos', 'Produtos'],
+    ['/admin/clientes', 'Clientes'],
+    ['/pedidos', 'Pedidos'],
+    ['/carrinho', 'Carrinho (' + total + ')'],
+  ];
   return (
-    <nav className="bg-orange-600 text-white p-4 shadow-md">
-      <div className="max-w-6xl mx-auto flex justify-between items-center">
-        <Link to="/" className="text-2xl font-black tracking-wide text-white flex items-center gap-2">
-          <span>🟧</span> ECommerce-Naver
-        </Link>
-        <div className="flex gap-6 items-center font-medium">
-          <Link to="/" className="hover:text-orange-200 transition">Catálogo</Link>
-          <Link to="/admin/produtos" className="hover:text-orange-200 transition">Gestão Produtos</Link>
-          <Link to="/pedidos" className="hover:text-orange-200 transition">Meus Pedidos</Link>
-          <Link to="/carrinho" className="bg-white text-orange-600 px-4 py-1.5 rounded-lg font-bold hover:bg-orange-100 transition shadow">
-            Carrinho <span>({totalItens})</span>
-          </Link>
-        </div>
+    <nav aria-label="Menu principal" className="bg-orange-900 p-4 text-white">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+        <NavLink to="/" className="text-2xl font-black">
+          NavEr
+        </NavLink>
+        <ul className="flex flex-wrap gap-x-4 gap-y-2 font-medium">
+          {links.map(([href, texto]) => (
+            <li key={href}>
+              <NavLink
+                end={href === '/'}
+                to={href}
+                className={({ isActive }) => (isActive ? 'underline' : '')}
+              >
+                {texto}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
       </div>
     </nav>
   );

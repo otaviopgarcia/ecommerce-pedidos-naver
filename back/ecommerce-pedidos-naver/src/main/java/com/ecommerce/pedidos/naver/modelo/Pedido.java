@@ -121,8 +121,7 @@ public class Pedido {
         return situacao;
     }
 
-    public void setSituacao(SituacaoPedido pago) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'setSituacao'");
+    public void setSituacao(SituacaoPedido situacao) {
+        this.situacao = java.util.Objects.requireNonNull(situacao, "Situação obrigatória.");
     }
 }

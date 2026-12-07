@@ -1,153 +1,206 @@
-// src/pages/GestaoProdutos.jsx
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { api } from '../services/api';
+import { useConsulta } from '../hooks/useConsulta';
+import { Campo, Retorno, Titulo, moeda } from '../components/Interface';
+
+const produtos = {
+  plural: 'Produtos',
+  singular: 'produto',
+  listar: api.getProdutos,
+  salvar: api.salvarProduto,
+  excluir: api.excluirProduto,
+  campos: [
+    { name: 'nome', rotulo: 'Nome', maxLength: 120 },
+    { name: 'categoria', rotulo: 'Categoria', maxLength: 80 },
+    {
+      name: 'preco',
+      rotulo: 'Preço (R$)',
+      type: 'number',
+      min: 0.01,
+      step: 0.01,
+    },
+    { name: 'estoque', rotulo: 'Estoque', type: 'number', min: 0, step: 1 },
+    {
+      name: 'imagemUrl',
+      rotulo: 'URL da imagem',
+      type: 'url',
+      maxLength: 500,
+      required: false,
+    },
+    {
+      name: 'descricao',
+      rotulo: 'Descrição',
+      maxLength: 1000,
+      required: false,
+    },
+  ],
+};
+
+const clientes = {
+  plural: 'Clientes',
+  singular: 'cliente',
+  listar: api.getClientes,
+  salvar: api.salvarCliente,
+  campos: [
+    { name: 'nome', rotulo: 'Nome', maxLength: 120 },
+    { name: 'email', rotulo: 'E-mail', type: 'email', maxLength: 120 },
+    {
+      name: 'cpf',
+      rotulo: 'CPF',
+      inputMode: 'numeric',
+      pattern: '[0-9]{11}|[0-9]{3}[.][0-9]{3}[.][0-9]{3}[-][0-9]{2}',
+    },
+    {
+      name: 'telefone',
+      rotulo: 'Telefone',
+      type: 'tel',
+      minLength: 10,
+      maxLength: 20,
+    },
+    {
+      name: 'cep',
+      rotulo: 'CEP',
+      inputMode: 'numeric',
+      pattern: '[0-9]{5}[-]?[0-9]{3}',
+    },
+    { name: 'endereco', rotulo: 'Endereço', maxLength: 200 },
+  ],
+};
 
 export function GestaoProdutos() {
-  const [produtos, setProdutos] = useState([]);
-  const [form, setForm] = useState({ id: null, nome: '', descricao: '', preco: '', categoria: 'Periféricos', estoque: '', imagemUrl: '' });
-  const [editando, setEditando] = useState(false);
+  return <Cadastro config={produtos} />;
+}
+export function GestaoClientes() {
+  return <Cadastro config={clientes} />;
+}
 
-  useEffect(() => {
-    carregar();
-  }, []);
+function Cadastro({ config }) {
+  const [form, setForm] = useState({});
+  const [revisao, setRevisao] = useState(0);
+  const [ocupado, setOcupado] = useState(false);
+  const [mensagem, setMensagem] = useState({});
+  const consulta = useConsulta(config.listar, revisao);
 
-  async function carregar() {
-    const dados = await api.getProdutos();
-    setProdutos(dados);
+  async function salvar(event) {
+    event.preventDefault();
+    setOcupado(true);
+    setMensagem({});
+    try {
+      const dados = { ...form };
+      for (const campo of config.campos) {
+        if (campo.type === 'number')
+          dados[campo.name] = Number(dados[campo.name]);
+      }
+      await config.salvar(dados);
+      setForm({});
+      setRevisao((n) => n + 1);
+      setMensagem({ sucesso: 'Cadastro salvo.' });
+    } catch (error) {
+      setMensagem({ erro: error.message });
+    } finally {
+      setOcupado(false);
+    }
   }
 
-  function handleSubmit(e) {
-    e.preventDefault();
-    if (!form.nome || !form.preco || !form.estoque) return alert("Preencha os campos obrigatórios!");
-    
-    api.salvarProduto({
-      ...form,
-      preco: Number(form.preco),
-      estoque: Number(form.estoque),
-      imagemUrl: form.imagemUrl || "https://via.placeholder.com/200"
-    });
-
-    setForm({ id: null, nome: '', descricao: '', preco: '', categoria: 'Periféricos', estoque: '', imagemUrl: '' });
-    setEditando(false);
-    carregar();
-  }
-
-  function handleEditar(p) {
-    setForm(p);
-    setEditando(true);
-  }
-
-  async function handleExcluir(id) {
-    if (confirm("Tem certeza que deseja excluir este produto?")) {
-      await api.excluirProduto(id);
-      carregar();
+  async function excluir(id) {
+    if (!window.confirm('Excluir este produto?')) return;
+    setOcupado(true);
+    setMensagem({});
+    try {
+      await config.excluir(id);
+      if (form.id === id) setForm({});
+      setRevisao((n) => n + 1);
+      setMensagem({ sucesso: 'Produto excluído.' });
+    } catch (error) {
+      setMensagem({ erro: error.message });
+    } finally {
+      setOcupado(false);
     }
   }
 
   return (
-    <div className="p-4 space-y-8 bg-white min-h-screen">
-      <h1 className="text-3xl font-bold text-orange-950 border-l-4 border-orange-500 pl-3">
-        Gestão de Produtos (Admin)
-      </h1>
-
-      <form onSubmit={handleSubmit} className="bg-white p-6 rounded-xl shadow-sm border border-orange-200 space-y-4">
-        <h2 className="text-xl font-bold text-orange-950">{editando ? "Editar Produto" : "Cadastrar Novo Produto"}</h2>
-        
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <input
-            type="text" 
-            placeholder="Nome do produto *" 
-            value={form.nome}
-            onChange={e => setForm({...form, nome: e.target.value})}
-            className="p-2.5 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-orange-950 placeholder-orange-400 bg-white" 
-            required
-          />
-          <input
-            type="text" 
-            placeholder="Categoria" 
-            value={form.categoria}
-            onChange={e => setForm({...form, categoria: e.target.value})}
-            className="p-2.5 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-orange-950 placeholder-orange-400 bg-white"
-          />
-          <input
-            type="number" 
-            step="0.01" 
-            placeholder="Preço (R$) *" 
-            value={form.preco}
-            onChange={e => setForm({...form, preco: e.target.value})}
-            className="p-2.5 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-orange-950 placeholder-orange-400 bg-white" 
-            required
-          />
-          <input
-            type="number" 
-            placeholder="Estoque (unidades) *" 
-            value={form.estoque}
-            onChange={e => setForm({...form, estoque: e.target.value})}
-            className="p-2.5 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-orange-950 placeholder-orange-400 bg-white" 
-            required
-          />
-        </div>
-
-        <input
-          type="url" 
-          placeholder="URL da Imagem" 
-          value={form.imagemUrl}
-          onChange={e => setForm({...form, imagemUrl: e.target.value})}
-          className="w-full p-2.5 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none text-orange-950 placeholder-orange-400 bg-white"
-        />
-
-        <textarea
-          placeholder="Descrição do produto" 
-          value={form.descricao}
-          onChange={e => setForm({...form, descricao: e.target.value})}
-          className="w-full p-2.5 border border-orange-300 rounded-lg focus:ring-2 focus:ring-orange-500 outline-none h-20 text-orange-950 placeholder-orange-400 bg-white"
-        />
-
-        <div className="flex gap-3">
-          <button type="submit" className="bg-orange-500 text-white font-bold px-6 py-2 rounded-lg hover:bg-orange-600 transition shadow">
-            {editando ? "Salvar Alterações" : "Cadastrar Produto"}
+    <section className="space-y-5">
+      <Titulo>Gestão de {config.plural}</Titulo>
+      <form className="painel grid gap-4 sm:grid-cols-2" onSubmit={salvar}>
+        <h2 className="text-xl font-bold sm:col-span-2">
+          {form.id ? 'Editar' : 'Cadastrar'} {config.singular}
+        </h2>
+        {config.campos.map(({ rotulo, required = true, ...campo }) => (
+          <Campo key={campo.name} rotulo={rotulo}>
+            <input
+              {...campo}
+              required={required}
+              value={form[campo.name] ?? ''}
+              onChange={(e) =>
+                setForm({ ...form, [campo.name]: e.target.value })
+              }
+            />
+          </Campo>
+        ))}
+        <div className="flex flex-wrap gap-3 sm:col-span-2">
+          <button className="acao" disabled={ocupado}>
+            {ocupado ? 'Aguarde…' : 'Salvar cadastro'}
           </button>
-          {editando && (
+          {form.id && (
             <button
               type="button"
-              onClick={() => { setEditando(false); setForm({ id: null, nome: '', descricao: '', preco: '', categoria: 'Periféricos', estoque: '', imagemUrl: '' }); }}
-              className="bg-orange-100 text-orange-900 font-semibold px-4 py-2 rounded-lg hover:bg-orange-200 transition"
+              className="secundario"
+              onClick={() => setForm({})}
             >
-              Cancelar
+              Cancelar edição
             </button>
           )}
         </div>
+        <div className="sm:col-span-2">
+          <Retorno {...mensagem} />
+        </div>
       </form>
-
-      <div className="bg-white rounded-xl shadow-sm border border-orange-200 overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-orange-100 text-orange-950 border-b border-orange-200">
-              <th className="p-3">ID</th>
-              <th className="p-3">Produto</th>
-              <th className="p-3">Categoria</th>
-              <th className="p-3">Preço</th>
-              <th className="p-3">Estoque</th>
-              <th className="p-3 text-right">Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {produtos.map(p => (
-              <tr key={p.id} className="border-b border-orange-100 hover:bg-orange-50 transition">
-                <td className="p-3 text-orange-800">#{p.id}</td>
-                <td className="p-3 font-semibold text-orange-950">{p.nome}</td>
-                <td className="p-3 text-orange-900">{p.categoria}</td>
-                <td className="p-3 text-orange-950 font-bold">R$ {p.preco.toFixed(2)}</td>
-                <td className="p-3 text-orange-900">{p.estoque} un.</td>
-                <td className="p-3 text-right space-x-3">
-                  <button onClick={() => handleEditar(p)} className="text-orange-600 font-bold hover:underline">Editar</button>
-                  <button onClick={() => handleExcluir(p.id)} className="text-orange-900 font-bold hover:underline">Excluir</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <Retorno {...consulta} />
+      {consulta.dados?.length === 0 && <p>Nenhum cadastro encontrado.</p>}
+      <ul className="grid gap-3">
+        {consulta.dados?.map((item) => (
+          <li
+            className="painel flex flex-wrap items-center justify-between gap-3"
+            key={item.id}
+          >
+            <div>
+              <strong>{item.nome}</strong>
+              <p>
+                {item.email ??
+                  moeda.format(item.preco) +
+                    ' · ' +
+                    item.estoque +
+                    ' em estoque'}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                className="secundario"
+                type="button"
+                aria-label={'Editar ' + item.nome}
+                disabled={ocupado}
+                onClick={() => {
+                  setForm(item);
+                  document.querySelector('form input')?.focus();
+                }}
+              >
+                Editar
+              </button>
+              {config.excluir && (
+                <button
+                  className="secundario"
+                  type="button"
+                  aria-label={'Excluir ' + item.nome}
+                  disabled={ocupado}
+                  onClick={() => excluir(item.id)}
+                >
+                  Excluir
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
